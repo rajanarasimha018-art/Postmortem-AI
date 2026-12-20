@@ -75,23 +75,84 @@ st.markdown(
         word-break: break-word;
     }
     [data-testid="stMarkdownContainer"] pre,
+    [data-testid="stMarkdownContainer"] pre code {
+        white-space: pre-wrap !important;
+        word-break: break-word !important;
+        font-size: 0.85rem !important;
+        max-width: 100%;
+        overflow-x: auto;
+        display: block;
+    }
     [data-testid="stMarkdownContainer"] table {
         max-width: 100%;
         overflow-x: auto;
         display: block;
+    }
+    [data-testid="stVerticalBlockBorderWrapper"]:has(.card-stateless) {
+        border-left: 4px solid #ef4444 !important;
+    }
+    [data-testid="stVerticalBlockBorderWrapper"]:has(.card-hindsight) {
+        border-left: 4px solid #10b981 !important;
+    }
+    [data-testid="stVerticalBlockBorderWrapper"]:has(.card-stateless) h3,
+    [data-testid="stVerticalBlockBorderWrapper"]:has(.card-hindsight) h3 {
+        font-size: 1.05rem !important;
+        margin-top: 0.65rem !important;
+        margin-bottom: 0.35rem !important;
+    }
+    .sre-hero {
+        padding: 0.25rem 0 0.75rem 0;
+    }
+    .sre-hero h1 {
+        margin: 0;
+        font-size: 2.1rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+    }
+    .sre-hero-accent {
+        height: 3px;
+        width: 140px;
+        margin: 0.45rem 0 0.55rem 0;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #10b981 0%, #3b82f6 60%, transparent 100%);
+    }
+    .sre-hero p {
+        margin: 0;
+        color: #94a3b8;
+        font-size: 0.98rem;
     }
     </style>
     """,
     unsafe_allow_html=True,
 )
 
-st.title("🚨 PostMortem AI")
-st.caption("Incident Response & DevOps Memory Agent powered by Hindsight + Groq")
+st.markdown(
+    """
+    <div class="sre-hero">
+        <h1>🚨 PostMortem AI</h1>
+        <div class="sre-hero-accent"></div>
+        <p>Incident Response Agent with Persistent Hindsight Memory</p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+bank_id_display = os.getenv("HINDSIGHT_BANK_ID", "postmortem.ai")
+groq_model_display = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+
+kpi_col1, kpi_col2 = st.columns(2, gap="medium")
+with kpi_col1:
+    with st.container(border=True):
+        st.metric("Memory Bank", bank_id_display)
+with kpi_col2:
+    with st.container(border=True):
+        recalled_metric_placeholder = st.empty()
+        recalled_metric_placeholder.metric("Memories Recalled", st.session_state.get("recalled_count", 0))
 
 with st.sidebar:
     st.subheader("Configuration")
-    st.text(f"Bank ID: {os.getenv('HINDSIGHT_BANK_ID', 'postmortem.ai')}")
-    st.text(f"Groq Model: {os.getenv('GROQ_MODEL', 'qwen/qwen3-32b')}")
+    st.text(f"Bank ID: {bank_id_display}")
+    st.text(f"Groq Model: {groq_model_display}")
     missing_keys = _check_env_status()
     if missing_keys:
         st.warning(f"Set {', '.join(missing_keys)} in `.env` before running.")
@@ -119,10 +180,11 @@ with tab_diagnose:
         if not error_log_input.strip():
             st.warning("Please enter or select a production error log first.")
         else:
-            col_left, col_right = st.columns(2, gap="large")
+            col_left, col_right = st.columns(2, gap="medium")
 
             with col_left:
                 with st.container(border=True):
+                    st.markdown('<span class="card-stateless"></span>', unsafe_allow_html=True)
                     st.subheader("Before: Stateless LLM (No Memory)")
                     st.error("Generic LLM • No past incident context")
                     with st.spinner("Querying Groq without memory..."):
@@ -136,11 +198,14 @@ with tab_diagnose:
             reflection = ""
             with col_right:
                 with st.container(border=True):
+                    st.markdown('<span class="card-hindsight"></span>', unsafe_allow_html=True)
                     st.subheader("After: Hindsight Memory Agent")
                     st.success("Grounded in Hindsight Memory • Avoids failed fixes")
                     with st.spinner("Recalling & reflecting via Hindsight + Groq..."):
                         try:
                             hindsight_out, recalled_memories, reflection = diagnose_with_hindsight(error_log_input)
+                            st.session_state["recalled_count"] = len(recalled_memories)
+                            recalled_metric_placeholder.metric("Memories Recalled", len(recalled_memories))
                             st.markdown(hindsight_out)
                         except Exception as exc:
                             st.error(f"Hindsight diagnosis failed: {exc}")
@@ -157,10 +222,12 @@ with tab_diagnose:
                     st.write("No memories recalled.")
                 else:
                     for idx, mem in enumerate(recalled_memories, start=1):
-                        st.markdown(
-                            f"**Memory {idx}** — `context`: `{mem.get('context')}` | `type`: `{mem.get('type')}`"
-                        )
-                        st.code(mem.get("text", ""), language="text")
+                        with st.container(border=True):
+                            st.markdown(
+                                f"**Memory #{idx}** &nbsp;|&nbsp; **Context:** `{mem.get('context') or 'N/A'}` "
+                                f"&nbsp;|&nbsp; **Type:** `{mem.get('type') or 'N/A'}`"
+                            )
+                            st.info(mem.get("text", ""))
 
 with tab_teach:
     st.subheader("Log a Newly Resolved Post-Mortem")
